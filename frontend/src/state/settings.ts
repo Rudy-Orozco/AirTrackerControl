@@ -656,6 +656,16 @@ export const SETTING_TABS: { title: string; groups: SettingGroup[] }[] = [
       {
         title: 'Live data',
         settings: [
+          {
+            path: 'FEED.primarySource',
+            label: 'Aircraft from',
+            hint: 'Tried first; the other takes over if it fails or rate-limits',
+            type: 'select',
+            options: [
+              { value: 'adsb.lol', label: 'adsb.lol' },
+              { value: 'adsb.fi', label: 'adsb.fi' },
+            ],
+          },
           { path: 'FEED.pollMs', label: 'Update every', hint: 'adsb.lol rate-limits faster than ~10 s', type: 'range', min: 5000, max: 60_000, step: 1000, ...SECONDS },
           {
             path: 'MOTION.delay',

@@ -47,7 +47,7 @@ interface RawAircraft {
 }
 
 /**
- * Where aircraft positions come from, in order of preference. Both are free
+ * Where aircraft positions come from; FEED.primarySource picks which goes first. Both are free
  * community networks with the same readsb JSON, relayed by the app's server
  * (api-routes.mjs). Their rate limits are per IP address, which may be shared
  * (e.g. a cloud dev machine), so a 429 can come however slowly we poll.
@@ -59,13 +59,18 @@ const SOURCES = [
 /** After a 429, leave that source alone for this long. */
 const RATE_LIMIT_COOLDOWN_MS = 5 * 60_000
 const restingUntil = new Map<string, number>()
-let currentSource = SOURCES[0].name
+let currentSource: string = FEED.primarySource
 /** Per source, the smallest gap yet between its snapshot time and the response arriving: its clock offset plus its quickest delivery. */
 const quickestDelivery = new Map<string, number>()
 
 /** The source the latest aircraft came from, for crediting it. */
 export function aircraftSource() {
   return currentSource
+}
+
+/** The sources with the chosen primary first. */
+function orderedSources() {
+  return [...SOURCES].sort((a, b) => Number(b.name === FEED.primarySource) - Number(a.name === FEED.primarySource))
 }
 
 /**
@@ -75,9 +80,10 @@ export function aircraftSource() {
 export async function fetchAircraft(signal: AbortSignal): Promise<Aircraft[]> {
   const query = new URLSearchParams({ lat: `${CENTER.lat}`, lon: `${CENTER.lon}`, radius: `${FETCH_RADIUS_NM}` })
   const now = Date.now()
-  const awake = SOURCES.filter((s) => (restingUntil.get(s.name) ?? 0) <= now)
+  const sources = orderedSources()
+  const awake = sources.filter((s) => (restingUntil.get(s.name) ?? 0) <= now)
   let lastError: unknown = null
-  for (const source of awake.length ? awake : SOURCES) {
+  for (const source of awake.length ? awake : sources) {
     try {
       const res = await fetch(`${source.path}?${query}`, {
         signal: withTimeout(signal, FEED.requestTimeoutMs),

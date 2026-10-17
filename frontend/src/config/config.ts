@@ -116,6 +116,8 @@ export const FETCH_RADIUS_NM = Math.ceil(VIEW_RADIUS_NM * 2.1)
 // ---- Live data --------------------------------------------------------------
 
 export const FEED = {
+  /** Which network to ask for aircraft first; the other is the fallback. */
+  primarySource: 'adsb.lol' as 'adsb.lol' | 'adsb.fi',
   /** How often to fetch aircraft positions. adsb.lol often rate-limits (HTTP 429) anything faster than ~10s. */
   pollMs: 11_000,
   /** Give up on a single fetch after this long. */

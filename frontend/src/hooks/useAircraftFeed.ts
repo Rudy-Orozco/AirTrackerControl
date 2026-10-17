@@ -18,7 +18,7 @@ export interface FeedStatus {
   nextPoll: { id: number; delayMs: number } | null
   /** A request is on its way. */
   fetching: boolean
-  /** Which network the aircraft came from (adsb.lol, or adsb.fi while adsb.lol is rate-limiting). */
+  /** Which network the aircraft came from (the chosen primary, or the other while it fails or rate-limits). */
   source: string
   /** How long the last successful fetch took to come back, in ms. */
   latencyMs: number | null

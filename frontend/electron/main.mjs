@@ -69,7 +69,7 @@ async function handle(request) {
     if (!upstream) return new Response('Bad request', { status: 400 })
     return net.fetch(route.target + upstream, {
       method: request.method,
-      headers: { 'content-type': request.headers.get('content-type') ?? 'application/json' },
+      headers: { 'content-type': request.headers.get('content-type') ?? 'application/json', ...route.headers },
       body: request.method === 'POST' ? await request.arrayBuffer() : undefined,
     })
   }

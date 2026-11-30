@@ -6,6 +6,10 @@ GitHub and shows in the app under Settings › General › Updates › What's ne
 
 Each release is a `## <version> — <date>` heading followed by `- ` lines.
 
+## 0.1.10 — 2026-11-30
+
+- Fixes to API Board
+
 ## 0.1.9 — 2026-10-17
 
 - API switch to prioritize providers.

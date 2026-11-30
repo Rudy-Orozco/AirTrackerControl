@@ -8,7 +8,12 @@ import { API_ROUTES } from './api-routes.mjs'
 const apiProxy: Record<string, ProxyOptions> = Object.fromEntries(
   Object.entries(API_ROUTES).map(([path, route]) => [
     `^${path}(\\?|$)`,
-    { target: route.target, changeOrigin: true, rewrite: (p: string) => route.rewrite(p) ?? '/invalid' },
+    {
+      target: route.target,
+      changeOrigin: true,
+      headers: route.headers,
+      rewrite: (p: string) => route.rewrite(p) ?? '/invalid',
+    },
   ]),
 )
 

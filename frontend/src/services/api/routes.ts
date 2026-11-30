@@ -1,5 +1,5 @@
 import type { Aircraft } from './aircraft'
-import { FEED } from '../../config/config'
+import { CENTER, FEED } from '../../config/config'
 import { getJson, withTimeout } from '../http'
 
 export interface Airport {
@@ -35,6 +35,8 @@ export function isAirlineCallsign(callsign: string) {
   return AIRLINE_CALLSIGN.test(callsign)
 }
 const BATCH_SIZE = 100
+/** adsb.im requires callsigns be grouped for at least 30s between lookups. */
+const MIN_BATCH_INTERVAL_MS = 31_000
 
 /**
  * Looks up origin/destination by callsign from adsb.im's free route database,
@@ -42,17 +44,25 @@ const BATCH_SIZE = 100
  */
 export class RouteCache {
   private cache = new Map<string, { route: Route | null; fetchedAt: number }>()
+  private lastBatchAt = -Infinity
 
   async lookup(aircraft: Aircraft[], signal: AbortSignal): Promise<Map<string, Route>> {
     const now = Date.now()
-    const missing = aircraft.filter((a) => {
-      if (!isAirlineCallsign(a.callsign)) return false
-      const cached = this.cache.get(a.callsign)
-      return !cached || now - cached.fetchedAt > FEED.routeCacheMs
-    })
+    // One batch per window, nearest the airport first; the rest wait for the next one.
+    const batch =
+      now - this.lastBatchAt < MIN_BATCH_INTERVAL_MS
+        ? []
+        : aircraft
+            .filter((a) => {
+              if (!isAirlineCallsign(a.callsign)) return false
+              const cached = this.cache.get(a.callsign)
+              return !cached || now - cached.fetchedAt > FEED.routeCacheMs
+            })
+            .sort((a, b) => distanceSq(a) - distanceSq(b))
+            .slice(0, BATCH_SIZE)
 
-    for (let i = 0; i < missing.length; i += BATCH_SIZE) {
-      const batch = missing.slice(i, i + BATCH_SIZE)
+    if (batch.length) {
+      this.lastBatchAt = now
       try {
         const results = await fetchRoutes(batch, signal)
         // Callsigns the service doesn't answer for (it may return null entries) have no known route.
@@ -63,7 +73,7 @@ export class RouteCache {
         }
       } catch (err) {
         if (signal.aborted) throw err
-        // Leave these uncached so the next poll retries; the flights show as "other" meanwhile.
+        // Leave these uncached so the next batch retries; the flights show as "other" meanwhile.
         console.warn('Route lookup failed:', err)
       }
     }
@@ -75,6 +85,10 @@ export class RouteCache {
     }
     return routes
   }
+}
+
+function distanceSq(a: Aircraft) {
+  return (a.lat - CENTER.lat) ** 2 + (a.lon - CENTER.lon) ** 2
 }
 
 function fetchRoutes(aircraft: Aircraft[], signal: AbortSignal): Promise<(RawRoute | null)[]> {

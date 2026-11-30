@@ -18,7 +18,7 @@ function pointQuery(path) {
   return { lat, lon, radius: Math.min(Math.ceil(radius), MAX_RADIUS_NM) }
 }
 
-/** @type {Record<string, { target: string, rewrite: (path: string) => string | null }>} */
+/** @type {Record<string, { target: string, rewrite: (path: string) => string | null, headers?: Record<string, string> }>} */
 export const API_ROUTES = {
   // /api/aircraft?lat=..&lon=..&radius=.. -> adsb.lol's point query.
   '/api/aircraft': {
@@ -55,9 +55,11 @@ export const API_ROUTES = {
       return `/api/data/metar?bbox=${box.map((v) => v.toFixed(3)).join(',')}&format=json&hours=2`
     },
   },
-  // Callsign -> origin/destination lookups.
+  // Callsign -> origin/destination lookups. adsb.im's terms (https://adsb.im/api) require
+  // http, a User-Agent with contact details, and batches at least 30s apart, or it answers 403.
   '/api/routeset': {
-    target: 'https://adsb.im',
+    target: 'http://adsb.im',
     rewrite: () => '/api/0/routeset',
+    headers: { 'User-Agent': 'AirTrackerControl (+https://github.com/Rudy-Orozco/AirTrackerControl)' },
   },
 }

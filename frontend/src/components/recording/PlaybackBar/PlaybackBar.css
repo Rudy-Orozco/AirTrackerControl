@@ -387,3 +387,39 @@
     height: 22px;
   }
 }
+
+/* Show/hide the recorded weather: lit when shown. */
+.playback-layers {
+  display: flex;
+  flex: none;
+  gap: 4px;
+}
+
+.playback-layer {
+  padding: 3px 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: none;
+  color: var(--text-dim);
+  font: 600 10px var(--sans);
+  letter-spacing: 0.03em;
+  text-decoration: line-through;
+  cursor: pointer;
+}
+
+.playback-layer:hover {
+  background: rgb(220 230 245 / 0.08);
+}
+
+.playback-layer.is-on {
+  border-color: rgb(255 176 64 / 0.6);
+  background: rgb(255 176 64 / 0.14);
+  color: var(--playback);
+  text-decoration: none;
+}
+
+@media (pointer: coarse) {
+  .playback-layer {
+    padding: 7px 11px;
+  }
+}

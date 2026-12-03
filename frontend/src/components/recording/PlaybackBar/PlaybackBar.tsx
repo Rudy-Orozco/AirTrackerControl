@@ -12,6 +12,7 @@ import {
   usePlaybackView,
   type PlaybackView,
 } from '../../../state/playback'
+import { setPlaybackLayer, usePlaybackLayersOff, useRecordedLayers, type PlaybackLayer } from '../../../state/playbackWeather'
 import { localStore } from '../../../services/storage'
 import { formatClock } from '../../../utils/duration'
 import './PlaybackBar.css'
@@ -70,6 +71,7 @@ function Bar({ view, place, onHide }: { view: PlaybackView; place: CSSProperties
           {view.otherAirport && <em> · recorded at {meta.airport}</em>}
         </span>
         <span className="playback-status">{error ? <span className="is-error">{error}</span> : buffering ? 'Loading…' : ended ? 'End' : null}</span>
+        <LayerToggles />
         <button type="button" className="playback-text-button" title="Hide the timebar (H)" onClick={onHide}>
           Hide
         </button>
@@ -208,6 +210,42 @@ const SpeedPicker = memo(function SpeedPicker({ speed }: { speed: number }) {
     </div>
   )
 })
+
+const LAYER_TOGGLES: { layer: PlaybackLayer; label: string; title: string }[] = [
+  { layer: 'radar', label: 'Radar', title: 'the recorded radar (and the 3D map’s rain)' },
+  { layer: 'clouds', label: 'Clouds', title: 'the recorded clouds' },
+  { layer: 'airportWeather', label: 'METAR/ATIS', title: 'the recorded METAR and ATIS' },
+]
+
+/**
+ * Switches for the weather the recording kept (only those it kept), to show
+ * or hide each while it plays. Remembered for the next playback.
+ */
+function LayerToggles() {
+  const recorded = useRecordedLayers()
+  const off = usePlaybackLayersOff()
+  const kept = LAYER_TOGGLES.filter((t) => recorded?.[t.layer])
+  if (!kept.length) return null
+  return (
+    <span className="playback-layers" role="group" aria-label="Recorded weather shown">
+      {kept.map(({ layer, label, title }) => {
+        const on = !off[layer]
+        return (
+          <button
+            key={layer}
+            type="button"
+            className={`playback-layer${on ? ' is-on' : ''}`}
+            aria-pressed={on}
+            title={`${on ? 'Hide' : 'Show'} ${title}`}
+            onClick={() => setPlaybackLayer(layer, !on)}
+          >
+            {label}
+          </button>
+        )
+      })}
+    </span>
+  )
+}
 
 /** The timebar hidden: a small pill with play/pause, the time and the speed, to bring it back. */
 function Pill({ view, place, onShow }: { view: PlaybackView; place: CSSProperties; onShow: () => void }) {

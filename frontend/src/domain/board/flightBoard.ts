@@ -37,6 +37,12 @@ export interface BoardState {
 const TAKEOFF_MAX_ALTITUDE_FT = 2500
 const TAKEOFF_MAX_NM = 5
 
+/** Told of each landing and takeoff, with the flight, as the board spots it. */
+export interface BoardEvents {
+  landed(at: number, flight: Flight): void
+  tookOff(at: number, flight: Flight): void
+}
+
 /** Builds the arrivals/departures board, remembering recent landings and takeoffs. */
 export class FlightBoard {
   private arrivals = new Map<string, Flight>()
@@ -47,10 +53,10 @@ export class FlightBoard {
   private lastLanding: BoardEvent | null = null
   private lastTakeoff: BoardEvent | null = null
 
-  private readonly events?: { landed(at: number): void; tookOff(at: number): void }
+  private readonly events?: BoardEvents
 
-  /** `events` hears of each landing and takeoff as it's spotted (for the airport's stats). */
-  constructor(events?: { landed(at: number): void; tookOff(at: number): void }) {
+  /** `events` hears of each landing and takeoff as it's spotted (for the airport's stats, or a recording's log of them). */
+  constructor(events?: BoardEvents) {
     this.events = events
   }
 
@@ -63,7 +69,7 @@ export class FlightBoard {
       if (f ? f.onGround : wasLanding(prev)) {
         this.landed.set(hex, { flight: prev, at: now })
         this.lastLanding = boardEvent(prev, now)
-        this.events?.landed(now)
+        this.events?.landed(now, prev)
       }
     }
     for (const [hex, { at }] of this.landed) {
@@ -95,7 +101,7 @@ export class FlightBoard {
         f.distanceNm < TAKEOFF_MAX_NM
       if (wasOnGround || justClimbingOut) {
         this.lastTakeoff = boardEvent(f, now)
-        this.events?.tookOff(now)
+        this.events?.tookOff(now, f)
       }
     }
     this.groundDepartures = new Set(onGround.map((f) => f.hex))

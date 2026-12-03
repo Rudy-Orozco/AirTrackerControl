@@ -8,6 +8,7 @@ import type { Feed } from '../hooks/useAircraftFeed'
 import { desktop, type RecordingMeta } from '../services/desktop'
 import { Player } from '../services/recording/player'
 import { WeatherTrack } from '../services/recording/weatherTrack'
+import { scanMovements, type Movement } from '../services/recording/movements'
 import { localStore } from '../services/storage'
 import { setPlaybackWeather } from './playbackWeather'
 import { setSimRate } from './simClock'
@@ -58,6 +59,32 @@ let frame = 0
 let latestFeed: Feed | null = null
 let feedTimer: ReturnType<typeof setTimeout> | null = null
 const listeners = new Set<() => void>()
+
+/** The recording's landings and takeoffs, oldest first, for the boards' logs; `done` once it's all been read. */
+export interface PlaybackMovements {
+  list: Movement[]
+  done: boolean
+}
+const NO_MOVEMENTS: PlaybackMovements = { list: [], done: false }
+let movements = NO_MOVEMENTS
+let movementScan: AbortController | null = null
+const movementListeners = new Set<() => void>()
+
+function setMovements(next: PlaybackMovements) {
+  movements = next
+  for (const listener of movementListeners) listener()
+}
+
+function subscribeMovements(listener: () => void) {
+  movementListeners.add(listener)
+  return () => {
+    movementListeners.delete(listener)
+  }
+}
+
+export function usePlaybackMovements() {
+  return useSyncExternalStore(subscribeMovements, () => movements)
+}
 
 /** The dashboard's trackers, which playback drives while a recording plays. */
 export function bindPlaybackTrackers(tracker: Tracker, ground: GroundTracker) {
@@ -185,6 +212,13 @@ export async function openRecording(meta: RecordingMeta) {
       })
       .catch((err) => console.warn('Recorded weather unavailable:', err))
   }
+  // The whole recording's landings and takeoffs, read in the background.
+  const scan = new AbortController()
+  movementScan = scan
+  setMovements(NO_MOVEMENTS)
+  scanMovements(meta, (index) => recording.chunk(meta.id, index), (list, done) => setMovements({ list, done }), scan.signal).catch((err) =>
+    console.warn('Recording landings and takeoffs unavailable:', err),
+  )
   view = {
     meta,
     otherAirport: meta.airport !== '' && meta.airport !== AIRPORT,
@@ -220,6 +254,9 @@ export function closePlayback() {
   player = null
   weather?.dispose()
   weather = null
+  movementScan?.abort()
+  movementScan = null
+  setMovements(NO_MOVEMENTS)
   setPlaybackWeather(null)
   pipeline?.dispose()
   pipeline = null

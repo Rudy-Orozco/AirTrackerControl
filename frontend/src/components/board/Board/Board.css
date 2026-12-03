@@ -524,3 +524,38 @@
 .board-clock.is-playback .board-clock-label {
   color: #ffb040;
 }
+
+/* Playing a recording back: the landings or takeoffs so far, scrolled within the usual rows' height. */
+.panel-log {
+  height: calc(var(--log-rows) * 1.75em - 0.3em);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+}
+
+.panel-log .row {
+  flex: none;
+}
+
+.log-cell {
+  height: 1.45em;
+  overflow: hidden;
+  line-height: 1.45em;
+  font-weight: 600;
+  white-space: pre;
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+}
+
+.log-cell.row-status {
+  color: var(--accent);
+}
+
+.panel-log-empty {
+  padding: 0.4em calc(var(--cell) * 0.75);
+  font: 0.6em var(--sans);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}

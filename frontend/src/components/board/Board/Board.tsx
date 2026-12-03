@@ -11,7 +11,8 @@ import { ErrorBoundary } from '../../common/ErrorBoundary/ErrorBoundary'
 import { BOARD_SLOT_CLASS } from '../../map3d/Minimap/Minimap'
 import { minimapInBoard } from '../../../rendering/map3d/tower'
 import './Board.css'
-import { timeScale, usePlaybackView, wallNow } from '../../../state/playback'
+import { playbackPosition, seekPlayback, timeScale, usePlaybackMovements, usePlaybackView, wallNow } from '../../../state/playback'
+import type { Movement } from '../../../services/recording/movements'
 
 type BoardKind = 'arrivals' | 'departures'
 
@@ -45,6 +46,8 @@ export function Board({ board, status, ref }: { board: BoardState; status: FeedS
   const { pos, page, resumingSince, locked, toggleLock } = usePaging()
   const lock = { locked, toggle: toggleLock }
   const tower = minimapInBoard()
+  // Playing a recording back, each board is a log of its landings or takeoffs so far instead.
+  const playing = usePlaybackView() !== null
 
   // With the minimap beside them they're stacked, so fewer rows each.
   const perPage = tower ? BOARD.towerRowsPerPage : BOARD.rowsPerPage
@@ -72,18 +75,20 @@ export function Board({ board, status, ref }: { board: BoardState; status: FeedS
           kind="arrivals"
           rows={board.arrivals}
           event={board.landing}
+          log={playing}
           perPage={perPage}
           page={wrap(pos.arrivals, pageCount(board.arrivals, perPage))}
-          onPage={pageCount(board.arrivals, perPage) > 1 ? (by) => page('arrivals', by) : undefined}
+          onPage={!playing && pageCount(board.arrivals, perPage) > 1 ? (by) => page('arrivals', by) : undefined}
           lock={lock}
         />
         <Panel
           kind="departures"
           rows={board.departures}
           event={board.takeoff}
+          log={playing}
           perPage={perPage}
           page={wrap(pos.departures, pageCount(board.departures, perPage))}
-          onPage={pageCount(board.departures, perPage) > 1 ? (by) => page('departures', by) : undefined}
+          onPage={!playing && pageCount(board.departures, perPage) > 1 ? (by) => page('departures', by) : undefined}
           lock={lock}
         />
       </div>
@@ -214,16 +219,20 @@ function Panel({
   page,
   onPage,
   lock,
+  log: logging,
 }: {
   kind: BoardKind
   rows: BoardRow[]
   event: BoardEvent | null
+  /** Show the recording's landings or takeoffs so far, as a list to scroll, instead of the current flights. */
+  log: boolean
   perPage: number
   page: number
   /** Pages by hand, forward (1) or back (-1); left out when there's nowhere to page to. */
   onPage?: (by: number) => void
   lock: Lock
 }) {
+  const log = useMovementLog(kind, logging)
   const pages = pageCount(rows, perPage)
   const visible = rows.slice(page * perPage, (page + 1) * perPage)
   const isArrivals = kind === 'arrivals'
@@ -293,7 +302,7 @@ function Panel({
     >
       <div className="panel-header" onClick={onHeaderClick}>
         <h2>{isArrivals ? 'Arrivals' : 'Departures'}</h2>
-        <span>{String(rows.length).padStart(2, '0')}</span>
+        <span>{String(log ? log.entries.length : rows.length).padStart(2, '0')}</span>
         {/* Flips in when a flight lands / takes off, and flips back to blank after BOARD.eventMs. */}
         <FlapText
           text={shownEvent ? `${isArrivals ? 'Landed' : 'Takeoff'} ${shownEvent.flight} ${shownEvent.iata}` : ''}
@@ -301,7 +310,7 @@ function Panel({
           delay={0}
           className="panel-event"
         />
-        <span className={`panel-page${revealed ? ' is-revealed' : ''}`}>
+        <span className={`panel-page${revealed ? ' is-revealed' : ''}`} hidden={!!log}>
           {onPage && (
             <button type="button" onClick={press(() => onPage(-1))} aria-label="Previous page" title="Previous page">
               ‹
@@ -332,19 +341,93 @@ function Panel({
       </div>
 
       <div className="panel-grid panel-columns">
-        <span>{isArrivals ? 'Est' : 'Dep'}</span>
+        <span>{log ? (isArrivals ? 'Landed' : 'Off') : isArrivals ? 'Est' : 'Dep'}</span>
         <span>Flight</span>
         <span>{isArrivals ? 'From' : 'To'}</span>
-        <span>Status</span>
+        <span>{log ? 'Type' : 'Status'}</span>
       </div>
 
-      {/* Rows are keyed by position, not flight, so the same tiles flip to new content. */}
-      <ol className="panel-rows">
-        {Array.from({ length: perPage }, (_, i) => (
-          <Row key={i} row={visible[i]} index={i} selected={!!visible[i] && visible[i].hex === selected} />
-        ))}
-      </ol>
+      {log ? (
+        <MovementLog log={log} kind={kind} perPage={perPage} />
+      ) : (
+        // Rows are keyed by position, not flight, so the same tiles flip to new content.
+        <ol className="panel-rows">
+          {Array.from({ length: perPage }, (_, i) => (
+            <Row key={i} row={visible[i]} index={i} selected={!!visible[i] && visible[i].hex === selected} />
+          ))}
+        </ol>
+      )}
     </div>
+  )
+}
+
+/** How far back a log entry jumps playback, so the landing or takeoff plays out. */
+const LOG_REPLAY_MS = 60_000
+
+/**
+ * While a recording plays: its landings (arrivals) or takeoffs (departures) up
+ * to where playback has got to, newest first, and whether it's still reading
+ * them. Null when live.
+ */
+function useMovementLog(kind: BoardKind, on: boolean) {
+  const movements = usePlaybackMovements()
+  const [position, setPosition] = useState<number | null>(null)
+  useEffect(() => {
+    if (!on) return
+    const tick = () => setPosition(playbackPosition())
+    tick()
+    const id = setInterval(tick, 250)
+    return () => clearInterval(id)
+  }, [on])
+  if (!on || position === null) return null
+  const want = kind === 'arrivals' ? 'arrival' : 'departure'
+  const entries: Movement[] = []
+  for (let i = movements.list.length - 1; i >= 0; i--) {
+    const m = movements.list[i]
+    if (m.kind === want && m.at <= position) entries.push(m)
+  }
+  return { entries, done: movements.done }
+}
+
+/**
+ * The log: every landing or takeoff so far, newest at the top, scrolled
+ * through within the board's usual height. Plain text, no flaps, so it keeps
+ * up at any speed. Clicking one plays it again from a minute before and
+ * follows the flight.
+ */
+function MovementLog({ log, kind, perPage }: { log: { entries: Movement[]; done: boolean }; kind: BoardKind; perPage: number }) {
+  const selected = useSelectedAircraft()
+  const widths = columns()
+  const pick = (m: Movement) => {
+    seekPlayback(m.at - LOG_REPLAY_MS)
+    selectAircraft(m.hex)
+  }
+  const done = kind === 'arrivals' ? 'landed' : 'taken off'
+  return (
+    <ol className="panel-rows panel-log" style={{ '--log-rows': perPage } as CSSProperties}>
+      {log.entries.map((m) => (
+        <li
+          key={`${m.hex}-${m.at}`}
+          className={`panel-grid row is-selectable${m.hex === selected ? ' is-selected' : ''}`}
+          onClick={() => pick(m)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault()
+              pick(m)
+            }
+          }}
+          role="button"
+          tabIndex={0}
+          title={`Watch ${m.flight} again, from a minute before`}
+        >
+          <span className="log-cell">{formatTime(m.at).padStart(widths[0])}</span>
+          <span className="log-cell">{m.flight}</span>
+          <span className="log-cell">{m.city || m.iata || 'Unknown'}</span>
+          <span className="log-cell row-status">{m.aircraftType ?? ''}</span>
+        </li>
+      ))}
+      {!log.entries.length && <li className="panel-log-empty">{log.done ? `Nothing has ${done} yet` : 'Reading the recording…'}</li>}
+    </ol>
   )
 }
 

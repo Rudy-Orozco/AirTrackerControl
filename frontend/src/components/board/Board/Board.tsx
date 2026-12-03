@@ -11,6 +11,7 @@ import { ErrorBoundary } from '../../common/ErrorBoundary/ErrorBoundary'
 import { BOARD_SLOT_CLASS } from '../../map3d/Minimap/Minimap'
 import { minimapInBoard } from '../../../rendering/map3d/tower'
 import './Board.css'
+import { timeScale, usePlaybackView, wallNow } from '../../../state/playback'
 
 type BoardKind = 'arrivals' | 'departures'
 
@@ -393,7 +394,8 @@ function useUntilExpired(event: BoardEvent | null) {
   const [expiredAt, setExpiredAt] = useState<number | null>(null)
   useEffect(() => {
     if (!event) return
-    const id = setTimeout(() => setExpiredAt(event.at), event.at + BOARD.eventMs - Date.now())
+    // Playing a recording back, its time runs faster.
+    const id = setTimeout(() => setExpiredAt(event.at), (event.at + BOARD.eventMs - wallNow()) / timeScale())
     return () => clearTimeout(id)
   }, [event])
   return event && event.at !== expiredAt ? event : null
@@ -500,17 +502,19 @@ function formatLatency(ms: number) {
 
 /**
  * The airport's local time with seconds, its time zone and the date. Ticks on its
- * own so the board doesn't re-render every second.
+ * own so the board doesn't re-render every second. Playing a recording back,
+ * the recording's time, ticking faster with its speed.
  */
 function Clock() {
-  const [now, setNow] = useState(() => Date.now())
+  const [now, setNow] = useState(wallNow)
+  const playback = usePlaybackView()
   useEffect(() => {
-    const id = setInterval(() => setNow(Date.now()), 1000)
+    const id = setInterval(() => setNow(wallNow()), playback ? 250 : 1000)
     return () => clearInterval(id)
-  }, [])
+  }, [playback])
   return (
-    <div className="board-clock" aria-label={`Local time at ${AIRPORT}`}>
-      <div className="board-clock-label">Local time</div>
+    <div className={`board-clock${playback ? ' is-playback' : ''}`} aria-label={`Local time at ${AIRPORT}`}>
+      <div className="board-clock-label">{playback ? 'Recorded' : 'Local time'}</div>
       <time className="board-clock-time">{formatLocalTime(now, { seconds: true })}</time>
       <div className="board-clock-label">
         {localZoneName(now)} · {formatLocalDate(now)}

@@ -6,6 +6,7 @@ import { proceduresState } from '../../../domain/procedures/procedures'
 import { RESET_STATS_EVENT, type AirportStatsState } from '../../../domain/tracking/airportStats'
 import type { Tracker } from '../../../domain/tracking/tracker'
 import './AirportStats.css'
+import { wallNow } from '../../../state/playback'
 
 /**
  * What's going on at the airport, in a few quiet lines under its logo:
@@ -162,11 +163,14 @@ function useSinceReset(stats: AirportStatsState | null): AirportStatsState | nul
   }
 }
 
-/** The time now, ticking every few seconds so the rates and runways stay current between updates. */
+/**
+ * The time now, ticking every few seconds so the rates and runways stay current
+ * between updates: the recording's time while one plays back.
+ */
 function useNow() {
-  const [now, setNow] = useState(() => Date.now())
+  const [now, setNow] = useState(wallNow)
   useEffect(() => {
-    const id = setInterval(() => setNow(Date.now()), 2000)
+    const id = setInterval(() => setNow(wallNow()), 2000)
     return () => clearInterval(id)
   }, [])
   return now

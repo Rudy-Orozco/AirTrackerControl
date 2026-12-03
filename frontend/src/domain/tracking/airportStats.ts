@@ -58,8 +58,10 @@ export class AirportStats {
   private takeoffs: number[] = []
   private goArounds: number[] = []
   private aborts: number[] = []
-  private since = Date.now()
-  private sessionStart = this.since
+  private since: number
+  private sessionStart: number
+  /** Kept across reloads (live), or not (a recording played back). */
+  private readonly persist: boolean
   private totalLandings = 0
   private totalTakeoffs = 0
   /** Per arrival: the lowest it's been (feet above the field) on this approach, close in. */
@@ -67,8 +69,16 @@ export class AirportStats {
   /** Per aircraft on the ground: how far through a takeoff roll it is. */
   private roll = new Map<string, 'slow' | 'rolling'>()
 
-  constructor() {
-    this.load()
+  /**
+   * `start`: when counting starts (epoch ms), the recording's time when playing
+   * one back. `persist`: remembered across reloads (off for a recording, so it
+   * leaves the live stats alone).
+   */
+  constructor({ start = Date.now(), persist = true }: { start?: number; persist?: boolean } = {}) {
+    this.since = start
+    this.sessionStart = start
+    this.persist = persist
+    if (persist) this.load()
     window.addEventListener(RESET_STATS_EVENT, this.reset)
   }
 
@@ -189,6 +199,7 @@ export class AirportStats {
   }
 
   private store(now: number) {
+    if (!this.persist) return
     // If storage is unavailable, the stats start again after a reload.
     const { landings, takeoffs, goArounds, aborts, since, sessionStart, totalLandings, totalTakeoffs } = this
     localStore.setJson(STORAGE_KEY, { landings, takeoffs, goArounds, aborts, since, sessionStart, totalLandings, totalTakeoffs, savedAt: now })

@@ -14,7 +14,8 @@
  * settings in package.json): a new version downloads in the background, then
  * the page counts down (UPDATE_COUNTDOWN_MS) to installing it, which can be put
  * off UPDATE_DEFERS times, and the app restarts on its own, in kiosk mode if it
- * was in it.
+ * was in it. While a recording runs (electron/recordings.mjs), an update waits
+ * for it to finish rather than cutting it short.
  */
 import { app, BrowserWindow, ipcMain, net, protocol, shell } from 'electron'
 import updater from 'electron-updater'
@@ -24,6 +25,21 @@ import { readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { API_ROUTES } from '../api-routes.mjs'
+import {
+  addSnapshot,
+  addWeather,
+  deleteRecording,
+  isRecording,
+  listRecordings,
+  readRecordingChunk,
+  readWeatherFrame,
+  readWeatherIndex,
+  recordingEndsAt,
+  recordingStatus,
+  revealRecording,
+  startRecording,
+  stopRecording,
+} from './recordings.mjs'
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const DIST = path.join(ROOT, 'dist')
@@ -136,6 +152,14 @@ let defersLeft = UPDATE_DEFERS
 /** A downloaded update: the page shows a countdown, and it installs at the end unless put off. */
 function promptInstall(version) {
   clearTimeout(installTimer)
+  // Restarting would cut a recording short: wait till it's done (its end, plus a moment to finish writing).
+  const recordingEnds = recordingEndsAt()
+  if (recordingEnds !== null) {
+    const promptAt = recordingEnds + 10_000
+    setUpdateStatus({ state: 'deferred', next: version, promptAt, defersLeft })
+    installTimer = setTimeout(() => promptInstall(version), Math.max(promptAt - Date.now(), 1000))
+    return
+  }
   setUpdateStatus({ state: 'ready', next: version, installAt: Date.now() + UPDATE_COUNTDOWN_MS, defersLeft })
   installTimer = setTimeout(installUpdateNow, UPDATE_COUNTDOWN_MS)
 }
@@ -266,6 +290,19 @@ ipcMain.handle('zoom', (event, direction) => {
 // The settings' Shut down button.
 ipcMain.handle('quit', () => app.quit())
 
+// Recordings (electron/recordings.mjs).
+ipcMain.handle('recording-status', () => recordingStatus())
+ipcMain.handle('recording-start', (_event, options) => startRecording(options ?? {}))
+ipcMain.handle('recording-stop', () => stopRecording('stopped'))
+ipcMain.handle('recording-list', () => listRecordings())
+ipcMain.handle('recording-chunk', (_event, id, index) => readRecordingChunk(id, index))
+ipcMain.handle('recording-delete', (_event, id) => deleteRecording(id))
+ipcMain.handle('recording-reveal', (_event, id) => revealRecording(id))
+ipcMain.on('recording-add', (_event, snapshot) => addSnapshot(snapshot))
+ipcMain.on('recording-add-weather', (_event, piece) => addWeather(piece))
+ipcMain.handle('recording-weather-index', (_event, id) => readWeatherIndex(id))
+ipcMain.handle('recording-weather-frame', (_event, id, file) => readWeatherFrame(id, file))
+
 async function createWindow() {
   const state = await loadWindowState()
   const win = new BrowserWindow({
@@ -332,6 +369,15 @@ app.whenReady().then(() => {
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()
   })
+})
+
+// Closing while recording: finish writing it (its last chunk compressed, marked stopped) first.
+let finishing = false
+app.on('before-quit', (event) => {
+  if (!isRecording() || finishing) return
+  event.preventDefault()
+  finishing = true
+  stopRecording('stopped').finally(() => app.quit())
 })
 
 app.on('window-all-closed', () => {

@@ -174,6 +174,7 @@ export class Tracker {
   private pending = new Map<string, PendingReports>()
   /** Lines arrivals and departures up with the runways near the ground, once the airport's layout is known. */
   private assist: RunwayAssist | null = null
+  private layout: AirportLayout | null = null
   private delayed = MOTION.delayed
   private reportsNeeded = reportsNeeded()
 
@@ -424,7 +425,18 @@ export class Tracker {
 
   /** The airport's layout, so approaches and climb-outs can follow its runways (see runwayAssist.ts). */
   setLayout(layout: AirportLayout) {
+    this.layout = layout
     this.assist = new RunwayAssist(layout)
+  }
+
+  /** Forgets every aircraft and what it's learned of the feed's timing, as if just started (switching to and from a recording, or seeking in one). */
+  reset() {
+    this.tracks.clear()
+    this.pending.clear()
+    this.lastIngest = null
+    this.segmentMs = FEED.pollMs
+    this.gapMs = FEED.pollMs
+    if (this.layout) this.assist = new RunwayAssist(this.layout)
   }
 
   /** Advance every track to `now`. Call once per animation frame. */

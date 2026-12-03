@@ -60,6 +60,14 @@ class ProcedureMatcher {
   private predictions = new Map<string, ProcedureMatch>()
   private runways: RunwaysInUse = { landing: [], departing: [] }
 
+  /** Forgets every flight's path and fit (switching to and from a recording, or seeking in one). */
+  reset() {
+    this.history.clear()
+    this.fits.clear()
+    this.predictions.clear()
+    this.runways = { landing: [], departing: [] }
+  }
+
   update(flights: Flight[], runways: RunwaysInUse) {
     this.predictions.clear()
     // Off (or not identifying flights): nothing kept or worked out (paths start again from scratch when it's turned on).

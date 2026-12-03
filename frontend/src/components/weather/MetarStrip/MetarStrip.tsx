@@ -23,6 +23,7 @@ import {
   WindIcon,
 } from '../MetarIcons/MetarIcons'
 import './MetarStrip.css'
+import { wallNow } from '../../../state/playback'
 
 /** Reports older than this are probably missing an update, so their age is highlighted. */
 const STALE_MINUTES = 90
@@ -178,11 +179,11 @@ function Cell({ icon, label, value }: { icon: ReactNode; label: string; value: s
   )
 }
 
-/** The current time, updated every 30 seconds (enough for a "minutes ago" readout). */
+/** The current time (a recording's, while one plays back), updated every few seconds (enough for a "minutes ago" readout). */
 function useMinuteClock() {
-  const [now, setNow] = useState(() => Date.now())
+  const [now, setNow] = useState(wallNow)
   useEffect(() => {
-    const id = setInterval(() => setNow(Date.now()), 30_000)
+    const id = setInterval(() => setNow(wallNow()), 5_000)
     return () => clearInterval(id)
   }, [])
   return now

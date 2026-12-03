@@ -518,3 +518,9 @@
     height: auto;
   }
 }
+
+/* Playing a recording back: the clock shows the recording's time, in the timebar's amber. */
+.board-clock.is-playback .board-clock-time,
+.board-clock.is-playback .board-clock-label {
+  color: #ffb040;
+}

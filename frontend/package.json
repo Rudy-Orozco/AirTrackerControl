@@ -3,7 +3,7 @@
   "productName": "AirTrackerControl",
   "description": "Live air traffic around an airport: map, 3D views and a split-flap arrivals/departures board.",
   "private": true,
-  "version": "0.1.10",
+  "version": "0.1.11",
   "main": "electron/main.mjs",
   "type": "module",
   "scripts": {
@@ -56,6 +56,7 @@
     "files": [
       "dist/**/*",
       "electron/main.mjs",
+      "electron/recordings.mjs",
       "electron/preload.cjs",
       "api-routes.mjs",
       "package.json"

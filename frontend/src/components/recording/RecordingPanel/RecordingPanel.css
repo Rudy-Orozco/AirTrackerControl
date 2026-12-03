@@ -1,0 +1,274 @@
+/* The recordings panel: the settings panel's frame (settings-panel), with its own contents. */
+.recording-panel {
+  width: min(420px, calc(100vw - 24px));
+  --rec: #ff4d4d;
+}
+
+.recording-label {
+  margin: 8px 0 6px;
+  font-size: 12px;
+  color: var(--text-dim);
+}
+
+.recording-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.recording-chip {
+  padding: 5px 11px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: none;
+  color: var(--text);
+  font: 500 12px var(--sans);
+  cursor: pointer;
+}
+
+.recording-chip:hover {
+  background: rgb(220 230 245 / 0.08);
+}
+
+.recording-chip.is-on {
+  border-color: #4ea2ff;
+  background: rgb(78 162 255 / 0.18);
+}
+
+.recording-custom {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 8px;
+  font-size: 12px;
+}
+
+.recording-custom label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--text-dim);
+}
+
+.recording-custom small {
+  color: var(--error);
+}
+
+.recording-custom input,
+.recording-name input {
+  box-sizing: border-box;
+  padding: 5px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: rgb(220 230 245 / 0.04);
+  color: var(--text);
+  font: inherit;
+}
+
+.recording-custom input {
+  width: 62px;
+}
+
+.recording-layers {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.recording-layer {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.recording-layer input {
+  margin: 2px 0 0;
+}
+
+.recording-layer small {
+  display: block;
+  font-size: 11px;
+  color: var(--text-dim);
+}
+
+.recording-layer.is-off {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.recording-name {
+  display: block;
+  margin-bottom: 2px;
+}
+
+.recording-name input {
+  width: 100%;
+}
+
+.recording-dot,
+.recording-square {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 3px;
+  vertical-align: 0;
+  background: var(--rec);
+}
+
+.recording-dot {
+  border-radius: 50%;
+}
+
+.recording-dot.is-live {
+  animation: recording-blink 1.2s steps(1) infinite;
+}
+
+.recording-square {
+  border-radius: 2px;
+}
+
+@keyframes recording-blink {
+  50% {
+    opacity: 0.2;
+  }
+}
+
+.settings-action.is-record:not(:disabled) {
+  border-color: var(--rec);
+}
+
+.settings-action.is-record:not(:disabled):hover,
+.settings-action.is-stop:hover {
+  background: rgb(255 77 77 / 0.14);
+}
+
+.settings-action.is-stop {
+  border-color: var(--rec);
+}
+
+.recording-running h3 {
+  color: var(--text);
+}
+
+.recording-progress {
+  height: 4px;
+  margin: 6px 0;
+  overflow: hidden;
+  border-radius: 2px;
+  background: rgb(220 230 245 / 0.1);
+}
+
+.recording-progress i {
+  display: block;
+  height: 100%;
+  background: var(--rec);
+  transform-origin: left;
+}
+
+.recording-times {
+  display: flex;
+  justify-content: space-between;
+  margin: 0 0 6px;
+  font: 500 13px var(--mono);
+}
+
+.recording-error {
+  margin: 10px 0 0;
+  font-size: 12px;
+  color: var(--error);
+}
+
+.recording-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.recording-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 0;
+  border-top: 1px solid var(--line);
+}
+
+.recording-item:first-child {
+  border-top: 0;
+}
+
+.recording-item.is-playing b {
+  color: #4ea2ff;
+}
+
+.recording-item-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.recording-item-text b {
+  display: block;
+  overflow: hidden;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.recording-item-text small {
+  font-size: 11px;
+  color: var(--text-dim);
+}
+
+.recording-item-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.recording-item-actions .settings-action {
+  margin-top: 0;
+  padding: 4px 12px;
+}
+
+.recording-item-actions .settings-link.is-danger {
+  color: var(--text-dim);
+}
+
+.recording-item-actions .settings-link.is-danger:hover:not(:disabled) {
+  color: var(--error);
+  background: rgb(255 107 87 / 0.1);
+}
+
+.recording-item-actions .settings-link:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* The toolbar's record button: red while recording, with how long's left beside it, showing even while the toolbar's hidden. */
+.toolbar-button.record-button.is-recording {
+  border-color: #ff4d4d;
+  color: #ff4d4d;
+}
+
+.toolbar > .rec-badge {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px;
+  height: 26px;
+  border: 1px solid rgb(255 77 77 / 0.6);
+  border-radius: 13px;
+  background: rgb(3 5 10 / 0.7);
+  color: #ff8080;
+  font: 600 11px var(--mono);
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.rec-badge .recording-dot {
+  margin: 0;
+  background: #ff4d4d;
+}

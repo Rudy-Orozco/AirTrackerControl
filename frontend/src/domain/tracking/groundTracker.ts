@@ -92,6 +92,13 @@ export class GroundTracker {
     this.network = new TaxiNetwork(layout)
   }
 
+  /** Forgets every aircraft, as if just started (see Tracker.reset). */
+  reset() {
+    this.tracks.clear()
+    this.lastIngest = null
+    this.gapMs = FEED.pollMs
+  }
+
   /** `handoff` gives where a just-landed aircraft was drawn in the air. */
   ingest(flights: Flight[], now: number, handoff: (hex: string) => Handoff | null = () => null) {
     // Bring every aircraft up to now first, so each new curve starts where it's drawn now.

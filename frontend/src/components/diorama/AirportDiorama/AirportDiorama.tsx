@@ -36,6 +36,7 @@ import type { Metar } from '../../../domain/weather/metar'
 import { useMetar } from '../../../hooks/useMetar'
 import { localStore } from '../../../services/storage'
 import './AirportDiorama.css'
+import { simNow } from '../../../state/simClock'
 
 interface Saved {
   placement: SavedPlacement | null
@@ -160,7 +161,9 @@ export function AirportDiorama({ tracker, ground }: { tracker: Tracker; ground: 
         backdrop.dataset.mask = backdropMask
         backdrop.style.maskImage = backdropMask
       }
-      ground.step(now)
+      // The aircraft move by the simClock: real time live, the playback speed in a recording.
+      const sim = simNow()
+      ground.step(sim)
       ctx.clearRect(0, 0, width, height)
       if (view && background) {
         ctx.drawImage(background, 0, 0, width, height)

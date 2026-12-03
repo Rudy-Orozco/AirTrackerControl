@@ -8,6 +8,7 @@ import type { Terrain } from './terrain'
 import { leaderLine, newLabelState, updateLabels, type LabelItem, type LabelState } from './labels'
 import { estimatedPath, predictedPath, trailStart, type LatLon, type Track } from '../../domain/tracking/tracker'
 import type { RunwayGuide } from '../../domain/tracking/runwayAssist'
+import { weatherShown } from '../../state/playbackWeather'
 
 export interface Point {
   x: number
@@ -91,7 +92,7 @@ export function renderBackground(
   if (terrain && mapStyle().terrain) drawTerrain(ctx, terrain, project)
   if (basemap) drawBasemap(ctx, basemap, project, cornerText)
   if (radar) drawRadar(ctx, radar, project, cornerText)
-  if (clouds && MAP.clouds.enabled && mapStyle().clouds.opacity > 0) drawClouds(ctx, clouds, project, cornerText)
+  if (clouds && weatherShown('clouds', MAP.clouds.enabled) && mapStyle().clouds.opacity > 0) drawClouds(ctx, clouds, project, cornerText)
 
   const maxRingNm = maxRadius / pxPerNm
   ctx.strokeStyle = 'rgba(120, 160, 220, 0.12)'

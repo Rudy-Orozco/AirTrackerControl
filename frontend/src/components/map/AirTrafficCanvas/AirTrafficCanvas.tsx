@@ -10,6 +10,7 @@ import { uncoveredArea } from '../../../utils/layout'
 import { isDoubleTap, TAP_SLOP_PX, type Tap } from '../../../utils/touch'
 import { drawProcedures } from '../../../rendering/map/procedureLayer'
 import './AirTrafficCanvas.css'
+import { simNow } from '../../../state/simClock'
 
 /**
  * Full-screen map canvas driven by requestAnimationFrame. All per-frame work
@@ -299,8 +300,10 @@ export function AirTrafficCanvas({
         builtSettings = settingsVersion()
         redrawBackground()
       }
-      tracker.step(now)
-      ground.step(now)
+      // The aircraft move by the simClock: real time live, the playback speed in a recording.
+      const sim = simNow()
+      tracker.step(sim)
+      ground.step(sim)
       const focus = follow(now)
       // Zooming: redraw the background once it settles (each step would be slow with big basemaps).
       if (view.pxPerNm !== bakedView.pxPerNm && !pinch && now - zoomedAt > ZOOM_SETTLE_MS) redrawBackground()

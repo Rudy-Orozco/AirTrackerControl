@@ -1,11 +1,14 @@
 import { useEffect, useState } from 'react'
 import { aircraftSource, fetchAircraft } from '../services/api/aircraft'
-import { FlightBoard, type BoardState } from '../domain/board/flightBoard'
-import { FEED, MOTION, STATS } from '../config/config'
-import { AirportStats, type AirportStatsState } from '../domain/tracking/airportStats'
-import { FlightClassifier } from '../domain/tracking/flights'
-import { identifying, procedureMatcher } from '../domain/procedures/matcher'
+import type { BoardState } from '../domain/board/flightBoard'
+import { FEED, MOTION } from '../config/config'
+import type { AirportStatsState } from '../domain/tracking/airportStats'
+import type { Flight } from '../domain/tracking/flights'
+import { FeedPipeline } from '../domain/tracking/pipeline'
 import { RouteCache } from '../services/api/routes'
+import { captureSnapshot } from '../state/recorder'
+import { playbackActive, subscribePlayback } from '../state/playback'
+import { simNow } from '../state/simClock'
 import type { GroundTracker } from '../domain/tracking/groundTracker'
 import type { Tracker } from '../domain/tracking/tracker'
 
@@ -56,16 +59,16 @@ export interface Feed {
   boot: BootState
 }
 
-/** For the procedure matcher while it's off (it doesn't look). */
-const NO_RUNWAYS = { landing: [], departing: [] }
-
 /** First guesses at how long a fetch and the route lookup take, before either has been timed. */
 const EXPECTED_FETCH_MS = 2500
 const EXPECTED_ROUTES_MS = 1500
 
 /**
  * Polls /api/aircraft every FEED.pollMs, looks up each flight's route, and feeds the
- * classified flights to the tracker (map) and the arrivals/departures board.
+ * classified flights to the tracker (map) and the arrivals/departures board
+ * (see FeedPipeline). Each poll is handed to a recording, if one's running.
+ * While a recording plays back (state/playback.ts) the maps are left to it;
+ * polling, recording, the board and the stats carry on.
  */
 export function useAircraftFeed(tracker: Tracker, ground: GroundTracker): Feed {
   const [feed, setFeed] = useState<Feed>({
@@ -78,9 +81,15 @@ export function useAircraftFeed(tracker: Tracker, ground: GroundTracker): Feed {
   useEffect(() => {
     const controller = new AbortController()
     const routes = new RouteCache()
-    const classifier = new FlightClassifier()
-    const stats = new AirportStats()
-    const board = new FlightBoard(stats)
+    const pipeline = new FeedPipeline(tracker, ground)
+    /** The latest poll's flights, to put back on the maps straight away when playback closes. */
+    let lastFlights: Flight[] | null = null
+    let wasPlaying = playbackActive()
+    const stopWatching = subscribePlayback(() => {
+      const playing = playbackActive()
+      if (wasPlaying && !playing && lastFlights) pipeline.moveTracks(lastFlights, simNow(), Date.now())
+      wasPlaying = playing
+    })
     let timer: ReturnType<typeof setTimeout>
     let polls = 0
     const history: boolean[] = []
@@ -154,7 +163,8 @@ export function useAircraftFeed(tracker: Tracker, ground: GroundTracker): Feed {
           showBoot()
         }
         const routeMap = await routes.lookup(aircraft, controller.signal)
-        const flights = classifier.classify(aircraft, routeMap)
+        const wallTime = Date.now()
+        captureSnapshot(wallTime, aircraft, routeMap)
         const now = performance.now()
         if (firstPoll) {
           // In the delayed view each further report lands one poll later, after another fetch and lookup like this one.
@@ -163,17 +173,12 @@ export function useAircraftFeed(tracker: Tracker, ground: GroundTracker): Feed {
         } else if (booted < steps.length) {
           finish(booted)
         }
-        // Each hands aircraft over to the other at takeoff and touchdown, so they carry on from where they were drawn.
-        // Lifting off carries on from where the ground view draws it now (not last frame).
-        ground.step(now)
-        tracker.ingest(flights, now, (hex) => ground.handoff(hex))
-        ground.ingest(flights, now, (hex) => tracker.handoff(hex))
-        procedureMatcher.update(flights, identifying() ? tracker.runwaysInUse(Date.now(), STATS.runwayHoldMs) : NO_RUNWAYS)
-        const count = flights.filter((f) => !f.onGround).length
+        const update = pipeline.process(aircraft, routeMap, simNow(), wallTime, !playbackActive())
+        lastFlights = update.flights
         const nextPoll = scheduleNext()
         setFeed({
           status: {
-            count,
+            count: update.count,
             updatedAt: new Date(),
             error: null,
             nextPoll,
@@ -183,8 +188,8 @@ export function useAircraftFeed(tracker: Tracker, ground: GroundTracker): Feed {
             avgLatencyMs: average(latencyMs),
             history: record(true),
           },
-          board: board.update(flights, Date.now()),
-          stats: stats.update(flights, Date.now()),
+          board: update.board,
+          stats: update.stats,
           boot: bootState(null),
         })
       } catch (err) {
@@ -204,7 +209,8 @@ export function useAircraftFeed(tracker: Tracker, ground: GroundTracker): Feed {
     return () => {
       controller.abort()
       clearTimeout(timer)
-      stats.dispose()
+      stopWatching()
+      pipeline.dispose()
     }
   }, [tracker, ground])
 

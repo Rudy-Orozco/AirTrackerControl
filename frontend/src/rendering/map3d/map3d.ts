@@ -59,6 +59,7 @@ import { estimatedPath, predictedPath, trailStart, type LatLon, type Track } fro
 import { greatCircle, distanceNm } from '../../domain/geo/greatCircle'
 import type { FocusRoute } from '../../state/selection'
 import { localStore } from '../../services/storage'
+import { weatherShown } from '../../state/playbackWeather'
 
 const FT_PER_NM = 6076.12
 const LON_SCALE = Math.cos((CENTER.lat * Math.PI) / 180)
@@ -567,10 +568,11 @@ export class Map3D {
     if (this.airport) this.airport.group.visible = MAP3D.showAirport && nearAirport
     // The map's simple runways, wherever the airport model isn't.
     if (this.mapRunways) this.mapRunways.visible = !this.airport?.group.visible
-    this.clouds.group.visible = MAP3D.clouds.enabled
+    // Playing a recording back: its clouds and rain, if it kept them, whatever the settings.
+    this.clouds.group.visible = weatherShown('clouds', MAP3D.clouds.enabled)
     this.clouds.setOpacity(MAP3D.clouds.opacity)
     this.clouds.setMinDensity(MAP3D.clouds.minDensity)
-    this.precip.update(MAP3D.precipitation.opacity, MAP3D.precipitation.enabled)
+    this.precip.update(MAP3D.precipitation.opacity, weatherShown('rain', MAP3D.precipitation.enabled))
     this.world.updateMatrixWorld()
     // Fog only the far side of the map, however far out the camera is zoomed;
     // fixed distances would darken the whole map when zoomed out.
@@ -692,7 +694,7 @@ export class Map3D {
     const ctx = this.labels
     ctx.clearRect(0, 0, this.width, this.height)
     this.drawProcedureLabels()
-    if (MAP3D.clouds.enabled && MAP3D.clouds.labels) this.drawCloudLabels()
+    if (weatherShown('clouds', MAP3D.clouds.enabled) && MAP3D.clouds.labels) this.drawCloudLabels()
     if (MAP.showLabels) drawTrackLabels(ctx, shown, MAP3D.traffic, screen)
     this.drawRouteLabels(routeLabels)
     if (focus?.route && this.focusRoute.visible) this.drawFocusRouteLabel(focus.route)

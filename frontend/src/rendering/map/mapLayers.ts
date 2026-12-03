@@ -5,6 +5,7 @@ import { fetchEchoTops, type EchoTops } from '../../services/api/echoTops'
 import { watchClouds, type CloudField } from './clouds'
 import { loadRadar, MAP_BOUNDS, RADAR_AVAILABLE, type Radar } from './radar'
 import { loadTerrain, type Terrain } from './terrain'
+import { playbackWeather, subscribePlaybackWeather } from '../../state/playbackWeather'
 
 export interface MapLayers {
   basemap: Basemap | null
@@ -24,7 +25,9 @@ const ECHO_TOPS_REFRESH_MS = 4 * 60_000
  * (and the echo tops, while the 3D map's rain is on), and loads the terrain
  * once it's turned on, calling `onChange` whenever any arrives. All are
  * optional: maps draw without them until they load, or if they're missing.
- * Returns a function to stop.
+ * While a recording plays back, its radar, clouds and echo tops are handed
+ * over instead (none of a kind it didn't record), and live ones go back on
+ * after. Returns a function to stop.
  */
 export function watchMapLayers(onChange: (layers: MapLayers) => void): () => void {
   const controller = new AbortController()
@@ -33,7 +36,18 @@ export function watchMapLayers(onChange: (layers: MapLayers) => void): () => voi
   let terrain: Terrain | null = null
   let clouds: CloudField | null = null
   let echoTops: EchoTops | null = null
-  const changed = () => onChange({ basemap, radar, terrain, clouds, echoTops })
+  const changed = () => {
+    const recorded = playbackWeather()
+    onChange(recorded ? { basemap, terrain, radar: recorded.radar, clouds: recorded.clouds, echoTops: recorded.echoTops } : { basemap, radar, terrain, clouds, echoTops })
+  }
+  // Only when what the maps draw changes (not a METAR or ATIS), and on the way in and out of playback.
+  let shown = playbackWeather()
+  const stopPlayback = subscribePlaybackWeather(() => {
+    const next = playbackWeather()
+    const same = shown && next && next.radar === shown.radar && next.clouds === shown.clouds && next.echoTops === shown.echoTops
+    shown = next
+    if (!same) changed()
+  })
 
   fetchBasemap(AIRPORT, controller.signal)
     .then((map) => {
@@ -109,6 +123,7 @@ export function watchMapLayers(onChange: (layers: MapLayers) => void): () => voi
 
   return () => {
     controller.abort()
+    stopPlayback()
     stopClouds()
     clearInterval(echoTopsTimer)
     clearInterval(radarTimer)

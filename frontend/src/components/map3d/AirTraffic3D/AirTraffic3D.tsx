@@ -15,6 +15,7 @@ import type { GroundTracker } from '../../../domain/tracking/groundTracker'
 import { locateAircraft, rideView, routeOf, selectAircraft, selectedAircraft } from '../../../state/selection'
 import type { Tracker } from '../../../domain/tracking/tracker'
 import './AirTraffic3D.css'
+import { simNow } from '../../../state/simClock'
 
 /**
  * The 3D map: a full-screen WebGL scene (see map3d.ts) with a 2D canvas over it
@@ -252,13 +253,15 @@ export function AirTraffic3D({
 
     // Ring spacing, radar opacity and label size are baked into the ground.
     let builtSettings = settingsVersion()
-    let frame = requestAnimationFrame(function loop(now) {
+    let frame = requestAnimationFrame(function loop() {
       if (settingsVersion() !== builtSettings) {
         builtSettings = settingsVersion()
         redrawGround()
       }
-      tracker.step(now)
-      ground.step(now)
+      // The aircraft move by the simClock: real time live, the playback speed in a recording.
+      const sim = simNow()
+      tracker.step(sim)
+      ground.step(sim)
       const hex = selectedAircraft()
       const focus = hex ? locateAircraft(hex, tracker, ground) : null
       map.render(

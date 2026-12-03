@@ -2,10 +2,15 @@ import { useEffect, useState } from 'react'
 import { ATIS } from '../config/config'
 import type { Atis } from '../domain/weather/atis'
 import { fetchAtis } from '../services/api/atis'
+import { usePlaybackWeather } from '../state/playbackWeather'
 
 const ORDER: Atis['type'][] = ['arr', 'combined', 'dep']
 
-/** Current ATIS broadcasts for `icao`, arrival first, refreshed every ATIS.refreshMs. */
+/**
+ * Current ATIS broadcasts for `icao`, arrival first, refreshed every
+ * ATIS.refreshMs. While a recording plays back, the ones it recorded as of
+ * then (none if it kept none).
+ */
 export function useAtis(icao: string): Atis[] {
   const [atis, setAtis] = useState<Atis[]>([])
 
@@ -25,5 +30,6 @@ export function useAtis(icao: string): Atis[] {
     }
   }, [icao])
 
-  return atis
+  const recorded = usePlaybackWeather()
+  return recorded ? [...recorded.atis].sort((a, b) => ORDER.indexOf(a.type) - ORDER.indexOf(b.type)) : atis
 }

@@ -21,12 +21,22 @@ import { SettingsPanel } from '../components/panels/SettingsPanel/SettingsPanel'
 import { Tracker } from '../domain/tracking/tracker'
 import { MetarStrip } from '../components/weather/MetarStrip/MetarStrip'
 import { ErrorBoundary } from '../components/common/ErrorBoundary/ErrorBoundary'
-import { useAircraftFeed } from '../hooks/useAircraftFeed'
+import { useAircraftFeed, type Feed } from '../hooks/useAircraftFeed'
+import { PlaybackBar } from '../components/recording/PlaybackBar/PlaybackBar'
+import { bindPlaybackTrackers, usePlaybackView } from '../state/playback'
 
 /** The product's name, for now. */
 const PRODUCT_NAME = 'Air Tracker Control'
 
 // This is testing
+
+/** While a recording's opening, before its first poll has played. */
+const NO_FEED: Feed = {
+  status: { count: 0, updatedAt: null, error: null, nextPoll: null, fetching: false, source: 'recording', latencyMs: null, avgLatencyMs: null, history: [] },
+  board: { arrivals: [], departures: [], landing: null, takeoff: null },
+  stats: null,
+  boot: { steps: [], done: true, error: null },
+}
 
 export default function App() {
   const [intro] = useState(introPending)
@@ -46,7 +56,11 @@ export default function App() {
 function Dashboard() {
   const [tracker] = useState(() => new Tracker())
   const [ground] = useState(() => new GroundTracker())
-  const { status, board, stats, boot } = useAircraftFeed(tracker, ground)
+  const live = useAircraftFeed(tracker, ground)
+  // A recording playing back (state/playback.ts) drives the same trackers, and shows its own board and stats.
+  useEffect(() => bindPlaybackTrackers(tracker, ground), [tracker, ground])
+  const playback = usePlaybackView()
+  const { status, board, stats, boot } = playback ? (playback.feed ?? NO_FEED) : live
   // The airport's layout keeps ground traffic on its taxiways and lines approaches and
   // climb-outs up with its runways, whichever view is showing.
   useEffect(() => {
@@ -90,6 +104,7 @@ function Dashboard() {
         {STATS.enabled && <AirportStats stats={stats} tracker={tracker} airborne={status.count} />}
         <AircraftPanel tracker={tracker} ground={ground} board={board} />
       </div>
+      <PlaybackBar board={boardRef} />
       <BootScreen boot={boot} board={boardRef} />
       <div className="product-name">{PRODUCT_NAME}</div>
       <SettingsPanel />

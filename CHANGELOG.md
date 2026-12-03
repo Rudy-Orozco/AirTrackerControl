@@ -6,6 +6,10 @@ GitHub and shows in the app under Settings › General › Updates › What's ne
 
 Each release is a `## <version> — <date>` heading followed by `- ` lines.
 
+## 0.1.11 — 2026-12-03
+
+- Added Record Feature
+
 ## 0.1.10 — 2026-11-30
 
 - Fixes to API Board

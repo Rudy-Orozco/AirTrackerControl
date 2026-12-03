@@ -3,7 +3,7 @@
  * safe bridge for page zoom and quitting, which a web page can't otherwise do:
  * window.desktop.zoom(step), .zoomFactor(), .onZoom(callback), .quit(), and
  * .updateStatus(), .checkForUpdates(), .installUpdate(), .deferUpdate() and
- * .onUpdateStatus(callback).
+ * .onUpdateStatus(callback), and .recording for recordings of the feed.
  * (CommonJS: Electron's sandboxed preload scripts can't be ES modules.)
  */
 const { contextBridge, ipcRenderer } = require('electron')
@@ -33,5 +33,24 @@ contextBridge.exposeInMainWorld('desktop', {
     const listener = (_event, status) => callback(status)
     ipcRenderer.on('update-status', listener)
     return () => ipcRenderer.removeListener('update-status', listener)
+  },
+  /** Recordings of the aircraft feed, for playback (see electron/recordings.mjs). */
+  recording: {
+    status: () => ipcRenderer.invoke('recording-status'),
+    onStatus: (callback) => {
+      const listener = (_event, status) => callback(status)
+      ipcRenderer.on('recording-status', listener)
+      return () => ipcRenderer.removeListener('recording-status', listener)
+    },
+    start: (options) => ipcRenderer.invoke('recording-start', options),
+    stop: () => ipcRenderer.invoke('recording-stop'),
+    add: (snapshot) => ipcRenderer.send('recording-add', snapshot),
+    addWeather: (piece) => ipcRenderer.send('recording-add-weather', piece),
+    weatherIndex: (id) => ipcRenderer.invoke('recording-weather-index', id),
+    weatherFrame: (id, file) => ipcRenderer.invoke('recording-weather-frame', id, file),
+    list: () => ipcRenderer.invoke('recording-list'),
+    chunk: (id, index) => ipcRenderer.invoke('recording-chunk', id, index),
+    remove: (id) => ipcRenderer.invoke('recording-delete', id),
+    reveal: (id) => ipcRenderer.invoke('recording-reveal', id),
   },
 })

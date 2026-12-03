@@ -4,6 +4,7 @@ import type { StationMetar } from '../../domain/weather/metar'
 import { bandCoverAt, CLOUD_BANDS_FT, CLOUD_COVER_AVAILABLE, fetchCloudCover, maskAt, topAt, type CloudCover } from '../../services/api/goes'
 import { fetchAreaMetars } from '../../services/api/metar'
 import { MAP_BOUNDS } from './radar'
+import { recordingWants } from '../../state/recordingLayers'
 
 /**
  * Where the clouds are over the map, worked out once for every view that
@@ -251,9 +252,9 @@ export function cloudImage(field: CloudField): HTMLCanvasElement {
 /** GOES makes a new scan every 5 minutes; every other one is plenty for clouds (~5.7 MB each, mostly the mask). */
 const SATELLITE_REFRESH_MS = 10 * 60_000
 
-/** Clouds are loaded while any view shows them, or the 3D map's rain does: it falls from their bases. */
+/** Clouds are loaded while any view shows them, or the 3D map's rain does (it falls from their bases), or they're being recorded. */
 function cloudsWanted() {
-  return MAP.clouds.enabled || MAP3D.clouds.enabled || (MAP3D.precipitation.enabled && MAP.radar.enabled)
+  return MAP.clouds.enabled || MAP3D.clouds.enabled || (MAP3D.precipitation.enabled && MAP.radar.enabled) || recordingWants('clouds')
 }
 
 const listeners = new Set<(field: CloudField | null) => void>()

@@ -28,6 +28,10 @@ import {
 } from '../../../state/settings'
 import { useProcedures } from '../../../domain/procedures/procedures'
 import { ProceduresPanel } from '../ProceduresPanel/ProceduresPanel'
+import { RecordingPanel } from '../../recording/RecordingPanel/RecordingPanel'
+import { useRecordingStatus } from '../../../state/recorder'
+import { useNow } from '../../../hooks/useNow'
+import { formatClock } from '../../../utils/duration'
 import { localStore } from '../../../services/storage'
 import './SettingsPanel.css'
 
@@ -40,6 +44,7 @@ export function SettingsPanel() {
   const [open, setOpen] = useState(false)
   const [menu, setMenu] = useState<'camera' | 'more' | null>(null)
   const [proceduresOpen, setProceduresOpen] = useState(false)
+  const [recordingsOpen, setRecordingsOpen] = useState(false)
   const [tab, setTab] = useState(loadTab)
   const [kind, setKind] = useState(loadKind)
   const fullScreen = useFullScreen()
@@ -59,7 +64,7 @@ export function SettingsPanel() {
   }
 
   useEffect(() => {
-    if (!open && !menu && !proceduresOpen) return
+    if (!open && !menu && !proceduresOpen && !recordingsOpen) return
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return
       // A modal over the panel (the changelog) closes by itself, leaving the panel open.
@@ -67,6 +72,7 @@ export function SettingsPanel() {
       setOpen(false)
       setMenu(null)
       setProceduresOpen(false)
+      setRecordingsOpen(false)
     }
     // A menu closes when anything else is pressed.
     const onPointer = (e: PointerEvent) => {
@@ -78,7 +84,7 @@ export function SettingsPanel() {
       window.removeEventListener('keydown', onKey)
       window.removeEventListener('pointerdown', onPointer)
     }
-  }, [open, menu, proceduresOpen])
+  }, [open, menu, proceduresOpen, recordingsOpen])
 
   const is3d = MAP.view === '3d'
   const terrain = MAP.terrain
@@ -87,10 +93,19 @@ export function SettingsPanel() {
   const minimap = minimapShown()
   const { anchor, picking } = useOrbitAnchor()
   const street = useStreetView()
-  const toolbar = useToolbarReveal(open || proceduresOpen || menu !== null || picking !== false || street.state !== 'off')
+  const toolbar = useToolbarReveal(open || proceduresOpen || recordingsOpen || menu !== null || picking !== false || street.state !== 'off')
+  const openRecordings = () => {
+    setRecordingsOpen((o) => !o)
+    setOpen(false)
+    setProceduresOpen(false)
+    setMenu(null)
+  }
   return (
     <>
       <div className={`toolbar${toolbar.shown ? ' is-shown' : ''}`} onPointerDownCapture={toolbar.onPointerDown}>
+      {/* Desktop app only: recordings are saved to disk. Shows while recording even with the toolbar hidden. */}
+      {desktop && <RecBadge onClick={openRecordings} />}
+      {desktop && <RecordButton open={recordingsOpen} onClick={openRecordings} />}
       {PROCEDURES.enabled && (
         <button
           type="button"
@@ -101,6 +116,7 @@ export function SettingsPanel() {
           onClick={() => {
             setProceduresOpen((o) => !o)
             setOpen(false)
+            setRecordingsOpen(false)
             setMenu(null)
           }}
         >
@@ -219,6 +235,7 @@ export function SettingsPanel() {
         onClick={() => {
           setOpen((o) => !o)
           setProceduresOpen(false)
+          setRecordingsOpen(false)
           setMenu(null)
         }}
       >
@@ -226,6 +243,7 @@ export function SettingsPanel() {
       </button>
       </div>
       {proceduresOpen && PROCEDURES.enabled && <ProceduresPanel onClose={() => setProceduresOpen(false)} />}
+      {recordingsOpen && <RecordingPanel onClose={() => setRecordingsOpen(false)} />}
       {open && (
         <aside className="settings-panel" aria-label="Settings">
           <header className="settings-header">
@@ -966,6 +984,45 @@ function MountainIcon() {
   return (
     <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" aria-hidden="true">
       <path d="M2 19 9 8l4 6 3-4 6 9z" />
+    </svg>
+  )
+}
+
+/** The toolbar's record button, opening the recordings panel; red while recording. */
+function RecordButton({ open, onClick }: { open: boolean; onClick: () => void }) {
+  const recording = useRecordingStatus().active !== null
+  return (
+    <button
+      type="button"
+      className={`toolbar-button record-button${open ? ' is-on' : ''}${recording ? ' is-recording' : ''}`}
+      aria-label="Recordings"
+      aria-pressed={open}
+      title={recording ? 'Recording: see it or stop it' : 'Record the traffic, and play recordings back'}
+      onClick={onClick}
+    >
+      <RecordIcon />
+    </button>
+  )
+}
+
+/** While recording: a red REC with how long's left, which stays up when the toolbar hides. */
+function RecBadge({ onClick }: { onClick: () => void }) {
+  const active = useRecordingStatus().active
+  const now = useNow()
+  if (!active) return null
+  return (
+    <button type="button" className="rec-badge" title="Recording: click to see it or stop it" onClick={onClick}>
+      <span className="recording-dot is-live" />
+      REC {formatClock(active.endsAt - now)}
+    </button>
+  )
+}
+
+function RecordIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+      <circle cx="12" cy="12" r="8" />
+      <circle cx="12" cy="12" r="3.5" fill="currentColor" stroke="none" />
     </svg>
   )
 }

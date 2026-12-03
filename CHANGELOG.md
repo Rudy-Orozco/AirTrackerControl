@@ -6,6 +6,10 @@ GitHub and shows in the app under Settings › General › Updates › What's ne
 
 Each release is a `## <version> — <date>` heading followed by `- ` lines.
 
+## 0.1.14 — 2026-12-03
+
+- Playback fix
+
 ## 0.1.13 — 2026-12-03
 
 - Radar Update Lag fix

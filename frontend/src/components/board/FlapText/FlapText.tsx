@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { BOARD } from '../../../config/config'
+import { playbackActive } from '../../../state/playback'
 import './FlapText.css'
 
 const CHARSET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'
@@ -19,6 +20,9 @@ const FLAP_FRAMES: Keyframe[] = [
  * now plus a per-tile stagger, so a change cascades left to right. Tiles are
  * updated directly rather than through React, so a full-board cascade costs no
  * re-renders.
+ *
+ * While a recording plays back, the text changes straight away with no flips:
+ * sped up, flights land and leave faster than a cascade could keep up with.
  */
 export function FlapText({ text, length, delay, className = '' }: { text: string; length: number; delay: number; className?: string }) {
   const ref = useRef<HTMLSpanElement>(null)
@@ -28,6 +32,15 @@ export function FlapText({ text, length, delay, className = '' }: { text: string
     const target = text.toUpperCase().padEnd(length).slice(0, length)
     const { stepMs, charStaggerMs, minSteps, maxSteps } = BOARD.flip
     const timers: ReturnType<typeof setTimeout>[] = []
+
+    if (playbackActive()) {
+      for (const [i, tile] of tiles.entries()) {
+        // Any flip still going from before playback, stopped where it lands.
+        for (const flip of tile.getAnimations()) flip.cancel()
+        tile.textContent = target[i]
+      }
+      return
+    }
 
     tiles.forEach((tile, i) => {
       // Compare against what's actually showing, which may be mid-flip from an

@@ -109,7 +109,29 @@ const TYPE_COLORS: [number, number, number, PrecipKind][] = [
   [150, 0, 150, PRECIP.hail],
 ]
 
-function precipKind(r: number, g: number, b: number): PrecipKind {
+/**
+ * The images use only a few dozen colors across their million pixels, so each
+ * color is matched once and remembered: the per-pixel search stalled the page
+ * for a moment at every new scan.
+ */
+function remembered<T>(match: (r: number, g: number, b: number) => T) {
+  const seen = new Map<number, T>()
+  return (r: number, g: number, b: number) => {
+    const key = (r << 16) | (g << 8) | b
+    let found = seen.get(key)
+    if (found === undefined) {
+      found = match(r, g, b)
+      // Scaled images blend a few more in along edges; never let it grow without end.
+      if (seen.size > 65_536) seen.clear()
+      seen.set(key, found)
+    }
+    return found
+  }
+}
+
+const precipKind = remembered(nearestPrecipKind)
+
+function nearestPrecipKind(r: number, g: number, b: number): PrecipKind {
   let best: PrecipKind = PRECIP.rain
   let bestDistance = Infinity
   for (const [cr, cg, cb, k] of TYPE_COLORS) {
@@ -144,7 +166,9 @@ const REFLECTIVITY_COLORS = [
   [152, 84, 198],
 ]
 
-function strengthOf(r: number, g: number, b: number) {
+const strengthOf = remembered(nearestStrength)
+
+function nearestStrength(r: number, g: number, b: number) {
   let best = 0
   let bestDistance = Infinity
   REFLECTIVITY_COLORS.forEach(([cr, cg, cb], i) => {

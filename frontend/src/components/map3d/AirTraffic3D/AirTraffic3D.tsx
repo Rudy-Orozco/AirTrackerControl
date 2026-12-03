@@ -71,7 +71,9 @@ export function AirTraffic3D({
       // The clouds are sheets of their own, not part of the ground.
       if (loaded.clouds && loaded.clouds !== layers.clouds) map.setClouds(loaded.clouds)
       if (loaded.echoTops !== layers.echoTops) map.setEchoTops(loaded.echoTops)
-      const groundChanged = loaded.basemap !== layers.basemap || loaded.radar !== layers.radar || loaded.terrain !== layers.terrain
+      // The radar lies over the ground on its own, so a new scan doesn't redraw the ground.
+      if (loaded.radar !== layers.radar) map.setRadar(loaded.radar)
+      const groundChanged = loaded.basemap !== layers.basemap || loaded.terrain !== layers.terrain
       layers = loaded
       if (groundChanged) redrawGround()
     })
@@ -251,7 +253,7 @@ export function AirTraffic3D({
     const stopStreet = subscribeStreetView(showPicking)
     showPicking()
 
-    // Ring spacing, radar opacity and label size are baked into the ground.
+    // Ring spacing and label size are baked into the ground (the radar's opacity is read each frame).
     let builtSettings = settingsVersion()
     let frame = requestAnimationFrame(function loop() {
       if (settingsVersion() !== builtSettings) {

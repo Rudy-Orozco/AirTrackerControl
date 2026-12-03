@@ -41,7 +41,8 @@ import type { AirportLayout } from '../../types/airport'
 import { buildAirportModel, buildMapRunways } from './airportModel'
 import { CloudLayers, type CloudLabel } from './clouds'
 import { PrecipShafts } from './precip'
-import type { Radar } from '../map/radar'
+import { MAP_BOUNDS, type Radar } from '../map/radar'
+import { mapStyle } from '../map/mapStyle'
 import { echoTopAround, type EchoTops } from '../../services/api/echoTops'
 import type { CloudField } from '../map/clouds'
 import { AIRPORT_PRESET, CENTER, FETCH_RADIUS_NM, MAP, MAP3D, PROCEDURES, type Map3DTrafficStyle } from '../../config/config'
@@ -162,6 +163,12 @@ export class Map3D {
   private lastFrame = performance.now()
   private readonly controls: OrbitControls
   private readonly ground: Mesh<PlaneGeometry, MeshBasicMaterial>
+  /**
+   * The radar, laid over the ground on the same mesh rather than baked into its
+   * picture: a new scan just swaps this small texture, instead of redrawing and
+   * re-uploading the whole 4096-pixel ground (which stalled a frame each time).
+   */
+  private readonly radarLayer: Mesh<PlaneGeometry, MeshBasicMaterial>
   /** Set while terrain is on and loaded: the ground is raised to match it. */
   private terrain: Terrain | null = null
   private readonly drops = new LineSegments(
@@ -322,8 +329,16 @@ export class Map3D {
     )
     // Draw the ground before everything else that's see-through (trails, curtains, aircraft).
     this.ground.renderOrder = -1
+    // Faded at the edges like the ground; drawn straight after it, pulled toward the camera so it never fights it.
+    this.radarLayer = new Mesh(
+      this.ground.geometry,
+      new MeshBasicMaterial({ alphaMap: this.ground.material.alphaMap, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }),
+    )
+    this.radarLayer.renderOrder = -0.5
+    this.radarLayer.visible = false
     this.scene.add(this.world)
     this.world.add(this.ground)
+    this.world.add(this.radarLayer)
     this.world.add(this.procedureLines)
     this.world.add(this.clouds.group)
     this.world.add(this.precip.mesh)
@@ -354,10 +369,11 @@ export class Map3D {
   }
 
   /**
-   * Bakes the 2D map's background (basemap, radar, hill shading, range rings)
-   * into the ground texture, and raises the ground to the terrain when it's on.
+   * Bakes the 2D map's background (basemap, hill shading, range rings) into the
+   * ground texture, and raises the ground to the terrain when it's on. The
+   * radar goes on separately (setRadar).
    */
-  setBackground({ basemap, radar, terrain }: MapLayers) {
+  setBackground({ basemap, terrain }: Pick<MapLayers, 'basemap' | 'terrain'>) {
     const size = Math.min(4096, this.renderer.capabilities.maxTextureSize)
     const R = FETCH_RADIUS_NM
     // Drawn at half size and 2× pixel ratio, so lines and lettering come out twice as
@@ -367,7 +383,7 @@ export class Map3D {
     // The airport's own runways are drawn separately (see mapRunways); other airports' stay in the picture.
     const ours = (line: MapLine) => line.every(([lon, lat]) => Math.hypot(local({ lat, lon }).x, local({ lat, lon }).y) < AIRPORT_RUNWAYS_NM)
     const ground = basemap && { ...basemap, runways: basemap.runways.filter((line) => !ours(line)) }
-    const canvas = renderBackground(half, half, 2, view, createProjection(view, CENTER), ground, radar, terrain)
+    const canvas = renderBackground(half, half, 2, view, createProjection(view, CENTER), ground, null, terrain)
     if (this.mapRunways) {
       this.world.remove(this.mapRunways)
       disposeTree(this.mapRunways)
@@ -389,8 +405,34 @@ export class Map3D {
     this.ground.material.color.set(0xffffff)
     this.ground.material.needsUpdate = true
 
-    this.terrain = MAP.terrain ? terrain : null
-    this.buildGround()
+    // The ground's shape (and the trails and rain hanging to it) only when the terrain under it changes.
+    const nextTerrain = MAP.terrain ? terrain : null
+    if (nextTerrain !== this.terrain || !this.groundBuilt) {
+      this.terrain = nextTerrain
+      this.groundBuilt = true
+      this.buildGround()
+      this.buildPrecip()
+    }
+  }
+  private groundBuilt = false
+
+  /** Lays the radar over the ground (none: takes it off), and rebuilds the rain from it. */
+  setRadar(radar: Radar | null) {
+    const material = this.radarLayer.material
+    material.map?.dispose()
+    material.map = null
+    if (radar) {
+      const texture = new CanvasTexture(radar.image)
+      texture.colorSpace = SRGBColorSpace
+      texture.anisotropy = this.renderer.capabilities.getMaxAnisotropy()
+      // The ground spans MAP_BOUNDS; a scan covering somewhere else (another airport's recording) is placed by its own corners.
+      const { west, south, east, north } = radar.bounds
+      texture.repeat.set((MAP_BOUNDS.east - MAP_BOUNDS.west) / (east - west), (MAP_BOUNDS.north - MAP_BOUNDS.south) / (north - south))
+      texture.offset.set((MAP_BOUNDS.west - west) / (east - west), (MAP_BOUNDS.south - south) / (north - south))
+      material.map = texture
+    }
+    material.needsUpdate = true
+    this.radarLayer.visible = radar !== null
     this.precipRadar = radar
     this.buildPrecip()
   }
@@ -429,6 +471,7 @@ export class Map3D {
     }
     this.ground.geometry.dispose()
     this.ground.geometry = geometry
+    this.radarLayer.geometry = geometry
     // Trails hang their curtains down to the ground, so rebuild them too.
     for (const craft of this.crafts.values()) craft.builtAt = -1
   }
@@ -572,6 +615,7 @@ export class Map3D {
     this.clouds.group.visible = weatherShown('clouds', MAP3D.clouds.enabled)
     this.clouds.setOpacity(MAP3D.clouds.opacity)
     this.clouds.setMinDensity(MAP3D.clouds.minDensity)
+    this.radarLayer.material.opacity = mapStyle().radar.opacity
     this.precip.update(MAP3D.precipitation.opacity, weatherShown('rain', MAP3D.precipitation.enabled))
     this.world.updateMatrixWorld()
     // Fog only the far side of the map, however far out the camera is zoomed;
@@ -761,6 +805,8 @@ export class Map3D {
     this.controls.dispose()
     this.ground.material.map?.dispose()
     this.ground.material.alphaMap?.dispose()
+    this.radarLayer.material.map?.dispose()
+    this.radarLayer.material.dispose()
     if (this.airport) disposeTree(this.airport.group)
     this.renderer.dispose()
   }
